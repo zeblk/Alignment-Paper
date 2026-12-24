@@ -1,0 +1,727 @@
+\RequirePackage{fix-cm}
+\documentclass[fontsize=11.5pt]{scrartcl}
+
+\usepackage[letterpaper,hmargin=1.3in,vmargin=0.8in]{geometry}
+\usepackage{microtype}
+\usepackage{enumitem}
+\usepackage{xcolor}
+\usepackage[authoryear,round,sort]{natbib}
+\usepackage{xr-hyper}
+\usepackage[draft]{hyperref}
+\usepackage{refcount}
+\usepackage{parskip}
+
+% Line numbers in the manuscript. Pass one or more comma-separated keys
+% (from \rev{key}{...} or \del[key]{...}), or a span key1..key2, to
+% \paperlines{...}. Entries are looked up in the paper's .aux file, sorted
+% in ascending line order, merged when overlapping or contiguous, and
+% formatted as "line N" or "lines N--M, ... and P--Q". Build the paper first.
+\externaldocument[P-]{../Paper/PNAS second submission}
+\ExplSyntaxOn
+\seq_new:N \l__pl_raw_seq
+\seq_new:N \l__pl_merged_seq
+\int_new:N \l__pl_tmpa_int
+\int_new:N \l__pl_tmpb_int
+\int_new:N \l__pl_cur_start_int
+\int_new:N \l__pl_cur_end_int
+\bool_new:N \l__pl_has_cur_bool
+\bool_new:N \l__pl_undef_bool
+\bool_new:N \l__pl_single_line_bool
+
+\cs_new_protected:Npn \__pl_add_span_aux:nn #1 #2
+  {
+    \refused { P- #1 :a }
+    \refused { P- #2 :b }
+    \bool_lazy_and:nnTF
+      { \cs_if_exist_p:c { r@P- #1 :a } }
+      { \cs_if_exist_p:c { r@P- #2 :b } }
+      {
+        \int_set:Nn \l__pl_tmpa_int { \getrefnumber { P- #1 :a } }
+        \int_set:Nn \l__pl_tmpb_int { \getrefnumber { P- #2 :b } }
+        \seq_put_right:Nx \l__pl_raw_seq
+          { { \int_use:N \l__pl_tmpa_int } { \int_use:N \l__pl_tmpb_int } }
+      }
+      { \bool_set_true:N \l__pl_undef_bool }
+  }
+\cs_generate_variant:Nn \__pl_add_span_aux:nn { xx }
+
+\cs_new_protected:Npn \__pl_add_span:nn #1 #2
+  {
+    \__pl_add_span_aux:xx
+      { \tl_trim_spaces:n { #1 } }
+      { \tl_trim_spaces:n { #2 } }
+  }
+
+\cs_new_protected:Npn \__pl_split_range:w #1 .. #2 \q_stop
+  { \__pl_add_span:nn { #1 } { #2 } }
+
+\cs_new:Npn \__pl_cmp:nnnn #1 #2 #3 #4
+  {
+    \int_compare:nNnTF { #1 } > { #3 }
+      { \sort_return_swapped: }
+      {
+        \int_compare:nNnTF { #1 } < { #3 }
+          { \sort_return_same: }
+          {
+            \int_compare:nNnTF { #2 } > { #4 }
+              { \sort_return_swapped: }
+              { \sort_return_same: }
+          }
+      }
+  }
+
+\cs_new_protected:Npn \__pl_flush_cur:
+  {
+    \int_compare:nNnTF { \l__pl_cur_start_int } = { \l__pl_cur_end_int }
+      { \seq_put_right:Nx \l__pl_merged_seq { \int_use:N \l__pl_cur_start_int } }
+      {
+        \seq_put_right:Nx \l__pl_merged_seq
+          { \int_use:N \l__pl_cur_start_int -- \int_use:N \l__pl_cur_end_int }
+      }
+  }
+
+\cs_new_protected:Npn \__pl_merge_item:nn #1 #2
+  {
+    \bool_if:NTF \l__pl_has_cur_bool
+      {
+        \int_compare:nTF { #1 <= \l__pl_cur_end_int + 1 }
+          {
+            \int_set:Nn \l__pl_cur_end_int
+              { \int_max:nn { \l__pl_cur_end_int } { #2 } }
+          }
+          {
+            \__pl_flush_cur:
+            \int_set:Nn \l__pl_cur_start_int { #1 }
+            \int_set:Nn \l__pl_cur_end_int { #2 }
+          }
+      }
+      {
+        \int_set:Nn \l__pl_cur_start_int { #1 }
+        \int_set:Nn \l__pl_cur_end_int { #2 }
+        \bool_set_true:N \l__pl_has_cur_bool
+      }
+  }
+
+\NewDocumentCommand{\paperlines}{ m }
+  {
+    \seq_clear:N \l__pl_raw_seq
+    \seq_clear:N \l__pl_merged_seq
+    \bool_set_false:N \l__pl_has_cur_bool
+    \bool_set_false:N \l__pl_undef_bool
+    \clist_map_inline:nn { #1 }
+      {
+        \tl_if_in:nnTF { ##1 } { .. }
+          { \__pl_split_range:w ##1 \q_stop }
+          { \__pl_add_span:nn { ##1 } { ##1 } }
+      }
+    \seq_sort:Nn \l__pl_raw_seq
+      { \__pl_cmp:nnnn ##1 ##2 }
+    \seq_map_inline:Nn \l__pl_raw_seq
+      { \__pl_merge_item:nn ##1 }
+    \bool_if:NT \l__pl_has_cur_bool
+      { \__pl_flush_cur: }
+    \bool_if:NT \l__pl_undef_bool
+      { \seq_put_right:Nn \l__pl_merged_seq { \textbf{??} } }
+    \bool_set_false:N \l__pl_single_line_bool
+    \bool_if:NF \l__pl_undef_bool
+      {
+        \int_compare:nNnT { \seq_count:N \l__pl_merged_seq } = { 1 }
+          {
+            \int_compare:nNnT { \l__pl_cur_start_int } = { \l__pl_cur_end_int }
+              { \bool_set_true:N \l__pl_single_line_bool }
+          }
+      }
+    \bool_if:NTF \l__pl_single_line_bool
+      { line \nobreakspace }
+      { lines \nobreakspace }
+    \seq_use:Nnnn \l__pl_merged_seq { ~and~ } { ,~ } { ~and~ }
+  }
+\ExplSyntaxOff
+\newcommand{\paperlinesrange}[2]{\paperlines{#1..#2}}
+
+\setlength{\parskip}{4pt plus 1pt}
+
+% ---------------------------------------------------------------------------
+% Usage, for each reviewer point:
+%
+%   \begin{reviewer}
+%   Reviewer's comment, pasted verbatim.
+%   \end{reviewer}
+%
+%   Our response.
+%
+%   \begin{revised}
+%   Optional: new or changed text from the manuscript, quoted.
+%   \end{revised}
+%
+% For reviewer text that needs no reply (sign-offs, reference lists), use
+% \begin{reviewernote} ... \end{reviewernote}: same style, no number.
+% ---------------------------------------------------------------------------
+
+\definecolor{reviewercolor}{gray}{0.35}
+\definecolor{revisedcolor}{rgb}{0.0,0.25,0.55}
+
+% \reviewersection{Heading}{Label}: starts a reviewer's section; their points
+% are then numbered Label.1, Label.2, ...
+\newcounter{point}
+\newcommand{\pointprefix}{}
+\renewcommand{\thepoint}{\pointprefix.\arabic{point}}
+\newcommand{\reviewersection}[2]{\section*{#1}\renewcommand{\pointprefix}{#2}\setcounter{point}{0}}
+
+% Reviewer comment: numbered, indented, grey italic.
+\newenvironment{reviewer}
+  {\refstepcounter{point}\par\medskip
+   \noindent\textbf{Comment \thepoint}\par
+   \begingroup\leftskip=1.5em\rightskip=1.5em\itshape\color{reviewercolor}}
+  {\par\endgroup\medskip\noindent\textbf{Response.}\ }
+
+% Reviewer text with no reply needed: indented, grey italic, unnumbered.
+\newenvironment{reviewernote}
+  {\par\medskip\begingroup\leftskip=1.5em\rightskip=1.5em\itshape\color{reviewercolor}}
+  {\par\endgroup\medskip}
+
+% Quoted manuscript text: indented, blue.
+\newenvironment{revised}
+  {\par\begingroup\leftskip=1.5em\rightskip=1.5em\color{revisedcolor}}
+  {\par\endgroup}
+
+\begin{document}
+\pagestyle{empty}
+
+\begin{center}
+{\Large\bfseries Response to reviewers}\par\medskip
+\textit{Living Alignment}\\
+PNAS manuscript 2026-22180
+\end{center}
+
+\vspace{1em}
+
+% Reviewer comments below are imported verbatim from reviews.txt (typos
+% preserved). The division of the reviews into numbered points is ours.
+
+\reviewersection{Editor}{E}
+
+\begin{reviewer}
+Both reviewers have valuable suggestions that must be taken seriously.
+\end{reviewer}
+
+We thank the editor and the reviewers for their careful reading and constructive comments. 
+
+We found there was a great deal of overlap between the suggestions of the two reviewers. The central shared critique was that the original paper was sometimes unclear about whether it was making descriptive, definitional, or normative statements:
+\begin{itemize}
+  \item R2 asked: ``Is this a phenomenological observation? Or is it an assertion about what you like (ie you dont like monoculture)? Is it a definition of what you mean [by] healthy, something correlated with healthy, or something that causes healthy?". 
+  \item R1 pointed out that the manuscript ``sometimes moves from how these properties support healthy functioning to these properties defining healthy functioning". 
+  \item R1 said that the paper touches ``on the importance of values [...] but not in a way that would allow that to be used effectively. In fact, the manuscript explicitly says that alignment is not about the right values or principles. That set up a kind of contradiction.".
+  \item R1 noted the problem of distinguishing virtuous from vicious cycles, suggesting that generativity ``can't distinguish a flourishing system from one that generates harm in ever more elaborated and creative ways". 
+  \item R2 said, ``There isnt any objective argument to support the idea that a monoculture crop that `successfully' maximises yield is in some sense a failure".
+  \item Both reviewers were concerned about testability and falsifiability.
+  \item R1 was concerned about a possibility of circularity.
+\end{itemize}
+
+Addressing this central critique sharpened the message of the paper. In the revised manuscript we have committed to a more consistent framing:
+\begin{enumerate}
+  \item We now state explicitly that our claims are descriptive rather than normative, and we remove wording that read as prescriptive. As a result, the alignment argument becomes more disciplined: we restrict ourselves to the observation that health and flourishing are typically considered to be an objective of alignment, rather than asserting that they are morally good. We state our conclusions about alignment as conditional on that objective. See changes on \paperlines{opening, ifaimintro, successful, status, ostromwf..ostromthey, ifaimopener, lesson, schemes, flourishing, hypothetical..gradual}.
+  \item In support of 1, we bolster the case that deep human values apparently often align with the kind of health and flourishing that we describe. In particular, we make an empirical claim that part of what humans value is the somewhat paradoxical capacity to continue outgrowing our own values. Following R2's suggestion, we refer to Gödel's incompleteness results. See changes on \paperlines{valuequestion..godel}.
+  \item We add text to emphasize both the significance of local value systems and their relationship to the broader systems they are contextualized within. Each entity operates from a local perspective and value system (there is no ``view from nowhere"). In this sense, there is nothing but local value systems, and these values lend a locally positive direction to flexibility and generativity---a point we now anchor by citing Hayes (2019) alongside Kashdan \& Rottenberg (2010). At the same time, if any local value system is given unchecked dominance, then it is fixated from a larger point of view, because it inevitably misses what's outside its own frame. We hope this resolves R1's ``apparent contradiction". See changes on \paperlines{relative, monoculture, localvalues}. We add the same point for alignment schemes: each is flawed by itself, yet multiple evolving schemes continue to contextualize one another (\paperlines{manyapproaches}).
+  \item In support of 3, we add text about the relationship of our framework to multilevel selection (MLS) and Ostrom's design principles (Wilson, Ostrom \& Cox, 2013). See changes on \paperlines{mls, ostrom..ostromthey, polycentric}.
+  \item We remove language that implied we were creating our own definition of health, which was contributing to potential circularity. Instead, we focus on the premise that certain conditions -- such as depression, Parkinson's disease, group stagnation, or even death -- are already widely recognized as unhealthy for the system that they pertain to. Our contribution becomes more streamlined: to simply recognize an abstract commonality in these pre-existing definitions of health across different kinds of systems. (Again, we are careful to avoid claims that these unhealthy conditions are bad in an absolute moral sense.) See changes on \paperlines{status, summarymapping..summarynuance, whosehealth..valuequestion}. We also tighten the definition of fixation itself. The original defined it as a mode of interaction gaining ``excess traction or permanence". ``Excess" presupposes a right amount, and the only way to say what the right amount is would be to appeal to health, which is the circle R1 identified. The definition now reads ``exclusivity or permanence" (\paperlines{exclusivity}). This is a structural property: one can ask whether anything outside a mode still makes its influence conditional, without first knowing what is healthy. We remove threshold wording of the same kind elsewhere (\paperlines{overly, byitself, semipermeable, toomuch, summaryexclusivity, schemebyitself..notcontextualized, aiexclusivity, nobarriers..withoutbarriers}). We now also use ``fixation" in this one sense throughout, as distinct from the ordinary partiality of any local perspective; in the original the word sometimes covered both (for example, \paperlines{lessexclusive..clamped}). And we state that fixation is always relative to a particular system (\paperlines{relative}).
+
+  \item In support of 5, we bolster the case that fixation is indeed what is typically meant by unhealth. We make three moves very explicit. First, we define fixation more carefully (in a nutshell, it is where systems get stuck on a narrower facet of possibilities). Second, we don't propose our own definition of health and flourishing; instead we simply review existing meanings across several domains. Third, perhaps surprisingly, the concept of fixation seems to unify or abstractly capture what people already meant with those various kinds of unhealth and malfunctioning across different fields.
+  
+  We hope that this helps to carry the message beyond ``all things in moderation" and to address the objection that ``generativity can't distinguish a flourishing system from one that generates harm in ever more elaborated and creative ways". Moderation concerns amount; exclusivity concerns whether a mode remains conditional on others. An intense or even extreme mode, such as acute pain or the death of a cell, can be part of a healthy system so long as it stays conditional (\paperlines{relative, painsadness}). See changes on \paperlines{painsadness, noisefixation, summarymapping..summarynuance, summaryaverage, generativeharm}. We also give a reason, where the original only asserted one, for why an AI-built world that replaced existing life could plausibly be a fixation however generative it was (\paperlines{undescribed}).
+  \item On testability and falsifiability, which both reviewers raised, two of the changes above already bear on what can be checked. Because fixation is now defined structurally (5), whether a condition that a field counts as unhealthy shows fixation can be assessed without first deciding what is healthy. And the link to MLS and Ostrom's design principles (4) connects our examples to literatures where questions of this form have been posed and tested. We add a third change: the paper now states what the perspective leaves open, as a set of research problems: under what conditions barriers create and sustain meaningful parallel experimentation, when the interaction of differentiated parts creates new sustainable structure, and how these effects generalize across systems. See the change on \paperlines{researchproblems}, and our replies to Reviewer 1 and to Comment~\ref{pt:r2status}.
+\end{enumerate}
+
+In addition to this shared core issue, the reviewers raised other valuable points, which we address in the point-by-point below.
+
+\reviewersection{Reviewer 1}{R1}
+
+\begin{reviewer}
+There is a lot to like about this ``perspectives'' paper. It argues persuasively that any fixed formalism in the areas of alignment can go wrong if relied upon too rigidly. The core move - flexibility at every scale - makes sense and fits with a large body of literature. And the authors should also be given credit for raising some of the hardest questions, including ``healthy for whom?'' It will foster needed discussion in the area of AI alignment.
+
+There are some weaknesses in scope and substance, however, which I would like to share more as possible ways the authors might want to strengthen their piece. My biggest concern is that the evolutionary thinking coming through the paper stops half-way.
+\end{reviewer}
+
+We were happy to read Reviewer 1's overall agreement with our viewpoint on flexibility across scales and the importance of this message in the current AI landscape; and we are grateful to them for raising their thoughtful and pertinent concerns.
+
+\begin{reviewer}
+For example, they cite Kashdan and Rottenberg (2010) on psychological flexibility but keep only the ``moving between frames'' part of the larger argument. The authors touch on the importance of values, which is empirically key to the positive impact of psychological flexibility (Hayes, 2019), but not in a way that would allow that to be used effectively. In fact, the manuscript explicitly says that alignment is not about the right values or principles. That set up a kind of contradiction.
+\end{reviewer}
+
+% NOTE (30 Nov): When writing the R1 reply on values / psychological flexibility
+% / the "apparent contradiction", cite \paperlines{localvalues} where we now
+% explicitly note that every entity acts from a myopic perspective whose values
+% create local direction and meaning, anchoring this with Hayes (2019) alongside
+% Kashdan & Rottenberg (2010). Also cite \paperlines{noisefixation} for Kashdan
+% & Rottenberg's worry about flexibility sliding into impulsiveness/instability
+% (clarifying we are not arguing "more flexibility is always good").
+
+We think there are two separate points here. 
+
+First, we want to clarify the relationship between: 
+\begin{enumerate}[label=(\alph*)]
+  \item flexibility in service of values, as Kashdan, Rottenberg and Hayes discuss, and
+  \item our proposal that fixation is the opposite of health.
+\end{enumerate}
+The pitch of Section 1 is that fixation for any given system \textit{is} unhealth for that system. Whether someone values health---and which systems they value the health of---is a personal choice. For example, suppose I intrinsically value my own individual long-term health and flourishing. We propose that what this means is that I intrinsically value avoiding fixation at the level of me as an individual: I don't want the richness, potential, and capacity of the system that is me to collapse into fixated modes such as addiction or physiological illness. We have added text to make this point directly on \paperlines{unhealthisfixation}, and we have adjusted text throughout the paper to make our definition of fixation more precise and consistent (\paperlines{exclusivity, relative, overly, byitself, semipermeable, toomuch, musselsunchecked, lessexclusive..clamped, summarymapping..summaryexclusivity, schemebyitself..notcontextualized, aiexclusivity, nobarriers..withoutbarriers}). At the same time, it is possible for flexibility in other systems, such as my ability to make adaptive decisions, or even environmental systems around me, to be in service of my own long-term health and flourishing.
+
+Second, what does it mean that alignment is not about the right values or principles? For any given set of values or principles, a powerful AI aligned to those values or principles in a permanent way, or to the exclusion of other things, could constitute a significant fixation for many living systems on Earth. The inverse is the lesson of life: the opposite of fixation is the perpetual potential for something new. [we need to say something about, whether someone would value this. why would this be the target of alignment?]
+
+% From any given system's point of view, this means that because it was kept partially separate from other things by barriers, there is something outside it. (Does this include the creation of new things like multicellularity?)
+
+This and other comments led us to substantially clean up the language in the manuscript. We are now careful not to use value-laden language in Section 1: we have tried to focus Section 1 exclusively on the point that existing notions of health are captured by the concept of fixation. And Section 2 now more carefully observes that if one wishes for health and flourishing, then avoiding fixation would be in service of this. 
+
+% Section 2 also briefly investigates the possibility that humans might tend to value health and flourishing in this broad sense. 
+
+
+
+To address this, in the revision, we have sharpened the message about how health is intrinsically a process rather than a static state. Any given system is fixated if it stays the way it is (where `the way it is' includes statistics of a dynamical process). Health is the process where there's always a new contextualization. Barriers mean that for any given system, there are always parts that are outside it. 
+
+Like Steve's thing about subX always coming in from outside. Health (or alignment) isn't satisfied by subB having been an alien, because you always need *new* aliens, endlessly (Steve's point). This is contextualization, stepping back. subX is alien because of barriers.
+
+*However*, note that we probably have to get into the ``health as a process" thing only at the end of section one, because otherwise it's too hard to make the clear argument that unhealth equals fixation. 
+
+We're neither saying fixation is a relative property nor some absolute ranking where dogs are better than cats. It's that there's always a new subX coming in -- the ongoing process of contextualization.
+
+(The slightly counterintuitive part is then mapping that onto things that look more static, like having a cold, but that's addressable.)
+
+
+
+% To the extent that one values the health of a particular system, one would value avoiding relative fixation in that system. People don't have to value health, although we suggest in Section 2 that it is a common thing to value. 
+
+We add text to emphasize both the significance of local value systems and their relationship to the broader systems they are contextualized within. Each entity operates from a local perspective and value system (there is no ``view from nowhere"). In this sense, there is nothing but local value systems, and these values lend a locally positive direction to flexibility and generativity---a point we now anchor by citing Hayes (2019) alongside Kashdan \& Rottenberg (2010). At the same time, if any local value system is given unchecked dominance, then it is fixated from a larger point of view, because it inevitably misses what's outside its own frame. We hope this resolves R1's ``apparent contradiction". See changes on \paperlines{relative, monoculture, localvalues}. We add the same point for alignment schemes: each is flawed by itself, yet multiple evolving schemes continue to contextualize one another (\paperlines{manyapproaches}).
+
+We bolster the case that deep human values apparently often align with the kind of health and flourishing that we describe. In particular, we make an empirical claim that part of what humans value is the somewhat paradoxical capacity to continue outgrowing our own values. Following R2's suggestion, we refer to Gödel's incompleteness results. See changes on \paperlines{valuequestion..godel}.
+
+
+% Two example scenarios where subA and subB populations are temporarily separated by a barrier, and then the barrier is removed:
+
+% scenario 2. when the barrier is removed, some drift or adaptation causes subA to rapidly wipe out subB, so Post is all descendents of subA. 
+
+% outcome: 'relative' fixation is high for subB and low for subA
+
+% scenario 3. when the barrier is removed, subA and subB turn out to have developed complementary specializations. Post becomes a new, more complex ecosystem that couldn't have existed before the barrier.
+
+% outcome: 'relative' fixation is low for both subA and subB, although perhaps not as low as it was for subA in scenario 2 (depending on how exactly the systems are defined).
+
+% through the lens of values or concepts that existed before the barrier, there's no way to reliably value scenario 3 above scenario 2. (post hoc, you could choose subB's values by fiat, but that's essentially the same idea as p-hacking)
+
+% that's why we need the 'directional' thing (or whatever better word we come up with). there's a directional sense in which there's a new conditionality in scenario 3. i think this is the kind of alignment that we're talking about in the paper.
+
+% We say that alignment isn't about the right values or principles. How are we squaring this with the idea that there is some kind of meta-value of flourishing overall, this kind of directionality? Is this where we have to do the `health is a process' thing? 
+
+
+% We'll try to restate the Reviewer's point to make sure we've absorbed it. The Reviewer observes that, in the psychological flexibility literature, flexibility is often placed in service of values. We draw on that literature only for the first half: the capacity to move between frames. Meanwhile, we state that alignment is not about the right values or principles. We therefore seem to rely on the benefits of flexibility while ruling out what makes it beneficial.
+
+% The apparent contradiction is resolved because we're actually factoring the problem in a slightly different way. 
+
+
+% On one level, our framework tells us how to make systems that flourish locally (with barriers to avoid fixation). This can be anchored in particular value systems: for example, I value the health of my family and community. But it also points to how, for any given value frame, there's always a broader perspective. We cannot say that going toward this broader perspective is `good' from the point of view of any particular value system. We simply offer it as food for thought.
+
+% Do we need to split everything into these `two kinds of alignment'?????????? Basically we say fixation is relative, so we can only talk about alignment to the flourishing of a particular system. That would be the first step of alignment. The second type of alignment is the orientation toward ongoing contextualization. The journey of life. The fact that *any* given values aren't the final answer. 
+
+% - OR - we could redefine fixation so its opposite is the *process* of opening. So that it's always about the broader system. But then how would deer and wolves work? I guess we could say that it's roughly fixation neutral. But this loses the natural way that fixation already maps to the unhealth of any given system. 
+
+% Are we defining `alignment' as being to the open-ended health and flourishing of everything? If so, is that because we're claiming this is what humans value? Or is this just what Zeb values? Or is there another outside way to think about it?
+
+% In the revision we have tried to disentangle two ideas. We agree that flexibility is locally in service of values. But we contend that this doesn't make any particular set of values right or wrong in an absolute sense. Within one value frame, flexibility can be beneficial. But even a broad value frame, such as a conceptualization of `well-being', is still a frame. There's inevitably another, more contextualized, frame from which attachment to that conceptualization is a fixation.
+
+% We fully agree about the importance of values. At the same time, we stand by our claim that alignment is not about the right values or principles. We don't believe this is a contradiction. Not committing to a fixed formulation of values doesn't imply that values have no guiding role. In fact, we would say that there's \textit{nothing but} local value systems to guide us.
+
+
+% Two different ways of thinking about values:
+% 1) All values are local. There's no way to anchor alignment in values. We don't say that we \textit{should} align to health and flourishing.
+% 2) Humans have Godel-like values, like Pirsig's quality. We align to *that*. 
+
+
+
+% The question about the relevance of clear values and selection criteria is helpful and nuanced. Our view about the fundamental importance of avoiding rigid adherence to values revolves around a few simple principles:
+% \begin{itemize}
+%   \item The world is full of existing value systems.
+%   \item If any given value system gains exclusivity, the world becomes less healthy and flourishing.
+%   \item Without values as an anchor, why `should' we align to health and flourishing? 
+%   \item We acknowledge that we the authors have value systems, conscious and unconscious: We may be attached to something about life in its current form, we may want recognition and to contribute something meaningful, we may be excited about something in these ideas and their magnetic pull on our psychology, etc
+%   \item There may also be something paradoxical about human values where they don't actually 
+%   \item In spite of this, we urge caution about claiming that lifelikeness or any other specific values are the right alignment target in some absolute sense.
+% \end{itemize}
+
+% For this reason, we feel that being too prescriptive about particular values in the paper may interfere with our overall message and deviate us away from the viewpoint we are trying to advocate for.
+
+
+\begin{reviewer}
+You can see the more general impact of the ``half step'' issue in how the paper addresses health, which is defined almost entirely by what it avoids: fixation and collapse. As an evolutionary matter that is like having variation and replication/retention without a selection criterion. If you skip the hard work of addressing selection (hard work because ``survival'' alone simply will not work once we are applying evolutionary principles to human affairs, as this paper explicitly is attempting to do), ``generativity'' can't distinguish a flourishing system from one that generates harm in ever more elaborated and creative ways. A vicious cycle is evolution gone awry; a virtuous cycle is something else entirely. Generative complexity could feed either. That is a more technical way of saying exactly what is worrying people about AI. The paper as written can't distinguish the two types of cycles.
+\end{reviewer}
+
+
+
+First, we want to try to restate the Reviewer's comments, to make sure we've understood them well. It seems the central concern is that our framework could use a clearer external anchor to evaluate what is healthy. For example, they suggest that narrowing becomes fixation when it stops working for a given purpose or value. They see generativity, flexibility and complexity as being able to go either in a positive or negative direction (a virtuous or vicious cycle). The Reviewer points out that for Kashdan and Rottenberg (2010) and for Hayes (2019), psychological flexibility is primarily an instrumental means toward an end of values or purpose -- not an end in itself. Purpose provides an anchor so flexibility can be useful `for' something. Relatedly, the Reviewer is concerned about a risk of circular definition, about a possible contradiction between the importance of values and our claim that alignment is not about having the right values, and that the framework might not be testable.
+
+The Reviewer suggests that a solution would be to specify a selection criterion. They also observe that multilevel selection (MLS) addresses conflicting pressures between levels; because our framework is about contextualization (how entities play a partial role in larger structures), MLS would fit naturally. In particular, the Reviewer notes Ostrom's design principles as a way of managing conflicts between levels. Finally, the Reviewer notes that reward hacking, which the paper uses as a central example, is a direct result of contingencies: if the agent is rewarded for giving the right answer, but the easiest way to give the right answer is to cheat, then it's not surprising that the system learns to cheat. They invite us to discuss in more depth how contingencies can be configured to establish and maintain longer-sighted mechanisms like precommitment.
+
+Drawing context from some of the other points as well, we understand the Reviewer's central concern to be that our framework could use a clearer external anchor to evaluate what is healthy. For example, they suggest that narrowing becomes fixation when it stops working for a given purpose or value. They see generativity, flexibility and complexity as being potentially part of either a virtuous or vicious cycle. The Reviewer points out that for Kashdan and Rottenberg (2010) and for Hayes (2019), psychological flexibility is primarily an instrumental means toward an end of values or purpose, rather than being an end to itself. Purpose provides an anchor so flexibility can be useful `for' something.
+
+
+In support of 5, we bolster the case that fixation is indeed what is typically meant by unhealth. We make three moves very explicit. First, we define fixation more carefully (in a nutshell, it is where systems get stuck on a narrower facet of possibilities). Second, we don't propose our own definition of health and flourishing; instead we simply review existing meanings across several domains. Third, perhaps surprisingly, the concept of fixation seems to unify or abstractly capture what people already meant with those various kinds of unhealth and malfunctioning across different fields.
+
+We hope that this helps to carry the message beyond ``all things in moderation" and to address the objection that ``generativity can't distinguish a flourishing system from one that generates harm in ever more elaborated and creative ways". Moderation concerns amount; exclusivity concerns whether a mode remains conditional on others. An intense or even extreme mode, such as acute pain or the death of a cell, can be part of a healthy system so long as it stays conditional (\paperlines{relative, painsadness}). See changes on \paperlines{painsadness, noisefixation, summarymapping..summarynuance, summaryaverage, generativeharm}. We also give a reason, where the original only asserted one, for why an AI-built world that replaced existing life could plausibly be a fixation however generative it was (\paperlines{undescribed}).
+
+% --- From Comment E.1 (unattached draft notes below E.1) ---
+In a parallel way, one might argue that transforming orderly human society to a rich but vicious jungle could be highly generative while being less healthy. We grant that such a jungle has some generative features, and must be less fixated than a sterile landscape, such as a hypothetical universe where life never existed or one dominated by a paperclip maker. However, replacing modern human civilization with such a jungle would lose the layers of barriers that civilization has accumulated (physical safety, medicine, sophisticated systems of social trust). Losing these collapses realms of subtlety like art, science and interpersonal depth (\paperlines{generativeharm}).
+
+What separates a creatively adapting commensal organism from a creatively adapting pathogen? What separates healthy innovation from a creative cyberwarfare arms race? In both cases, the smaller entity is adapting, exploring, and innovating. But the pathogen earns its name because its local adaptation produces fixation, impoverishment, and collapse at the broader scale (the host or society). Looking across nested scales dissolves a large class of apparent "generative harm" counterexamples.
+
+% --- From overall R1 response ---
+We intended for the paper to make exactly this distinction: between flourishing and ever more elaborated harm. It's an unusual argument, so we have taken the opportunity of this revision to try to make it much more clearly.
+
+I don't think our thing is really about selection. For a couple of reasons. One, selection doesn't necessarily imply flourishing. In the end, the heat death of the universe is selected for. Or paper clips could be selected for. And two, I don't think it really has to be selection in the normal sense of selection out of some pool of variation. It could be some other method of de novo construction. Like, artificial selection would be if there were 100 cows and the humans chose one of them that they liked. But if I just draw a painting, I haven't really "selected" that painting.
+
+\begin{reviewer}
+Without a selection criterion some parts of the authors' argument comes precariously close to circular reasoning. The idea that fixation is unhealthy and unhealthy means fixated would be such an argument. Similarly, the manuscript makes a good cse that semipermeable barriers, modularity, and flexibility can contribute to the adaptive function of living systems. But it sometimes moves from how these properties support healthy functioning to these properties defining healthy functioning.
+
+There is a ready way to break out of circles such as these: specify the selection criterion. Then, for example, narrowing becomes fixation only when it stops working for the specified purpose or value. Stated another way, fixation then becomes a functional concept, not just a topographical one, which is far more in tune with the broad themes of this article.
+\end{reviewer}
+
+% --- From Comment E.1 (item 5) ---
+We remove language that implied we were creating our own definition of health, which was contributing to potential circularity. Instead, we focus on the premise that certain conditions -- such as depression, Parkinson's disease, group stagnation, or even death -- are already widely recognized as unhealthy for the system that they pertain to. Our contribution becomes more streamlined: to simply recognize an abstract commonality in these pre-existing definitions of health across different kinds of systems. (Again, we are careful to avoid claims that these unhealthy conditions are bad in an absolute moral sense.) See changes on \paperlines{status, summarymapping..summarynuance, whosehealth..valuequestion}. We also tighten the definition of fixation itself. The original defined it as a mode of interaction gaining ``excess traction or permanence". ``Excess" presupposes a right amount, and the only way to say what the right amount is would be to appeal to health, which is the circle R1 identified. The definition now reads ``exclusivity or permanence" (\paperlines{exclusivity}). This is a structural property: one can ask whether anything outside a mode still makes its influence conditional, without first knowing what is healthy. We remove threshold wording of the same kind elsewhere (\paperlines{overly, byitself, semipermeable, toomuch, summaryexclusivity, schemebyitself..notcontextualized, aiexclusivity, nobarriers..withoutbarriers}). We now also use ``fixation" in this one sense throughout, as distinct from the ordinary partiality of any local perspective; in the original the word sometimes covered both (for example, \paperlines{lessexclusive..clamped}). And we state that fixation is always relative to a particular system (\paperlines{relative}).
+
+% --- From Comment E.1 (item 1) ---
+We now state explicitly that our claims are descriptive rather than normative, and we remove wording that read as prescriptive. As a result, the alignment argument becomes more disciplined: we restrict ourselves to the observation that health and flourishing are typically considered to be an objective of alignment, rather than asserting that they are morally good. We state our conclusions about alignment as conditional on that objective. See changes on \paperlines{opening, ifaimintro, successful, status, ostromwf..ostromthey, ifaimopener, lesson, schemes, flourishing, hypothetical..gradual}.
+
+% --- From Comment E.1 (unattached draft notes below E.1) ---
+To bolster the case that fixation is what we mean by unhealth, we consider some examples. One might agree that fixation causes unhealth, while arguing that some unhealthy situations, like pain or sadness, are not fixated. Our counterargument is that negative signals like pain or sadness are not intrinsically unhealthy. They can be essential signals as part of an organism's overall health. For example, congenital insensitivity to pain is typically considered pathological, and sadness plays a key role in art and in appreciation of transient things in the world. These negative signals become pathological when they lose context sensitivity. One way to look at this is that the signal clamps to an extreme value, as in chronic pain or major depression, losing dynamic sensitivity. This makes ``fixation" crisp, empirical, and functional rather than vague or metaphorical.
+
+% --- From overall R1 response ---
+We make it more clear that the contribution of Section 1 is to link existing notions of `health and flourishing' from across fields, using a common language. In this section, we're not trying to set up our own value system about what health is. For example, it's commonly accepted that depression, Parkinson's disease, a cell's death or a civilization's collapse are `unhealthy' for the systems suffering from them. In some cases the examples are looser, like claiming that a society is healthier if it's continuing to solve its own problems and make new discoveries. But generally we're looking at relatively uncontroversial pre-existing examples of `healthily-functioning' or `flourishing' systems, taken broadly.
+
+They all look like instances where one mode of interaction gains more traction. Healthy systems thus consist of parallel threads exploring different modes of interaction across time. And they inevitably include barriers to limit modes of interaction. This is just a descriptive claim about a simple way of describing commonalities across systems. We now describe how semi-permeable barriers can make local influence generative in context (\paperlines{semipermeable}).
+
+First, without getting into values, we do want to assemble evidence that what people generally mean by `unhealth', across many kinds of systems, can be functionally understood as fixation.
+
+So the first point is that fixation is a powerful tool for understanding what `unhealth' \textit{is} at a more mechanistic level.
+
+The second point is that this can be an interesting way to think about alignment. An open-ended way of approaching alignment, without being forced into eternally committing to a value scheme. You could think of it as `bypassing' values (after all, `values' is on some level just a human concept). Or you could think of it as more fully honoring all existing and potential future values.
+
+\begin{reviewer}
+The author's arguments could use an organizing framework and one is readily at hand. The authors acknowledge that what is healthy for a cell may not be healthy for a multicellular organism and what benefits and organism might harm an ecosystem. They ask whether AI could destroy humanity while creating something extraordinarily generative. They refer to health at different levels of complexity without specifying how conflicts among these levels should be evaluated.
+\end{reviewer}
+
+% --- From overall R1 response ---
+The Reviewer notes that we ask whether AI could destroy humanity while creating something extraordinarily generative, without saying how such a conflict between levels should be evaluated. The revised text now evaluates this case explicitly (\paperlinesrange{hypothetical}{gradual}). Fixation is always relative to a system (\paperlines{relative}), and here the relevant system is the whole living world, including humans and AI. Our best descriptions miss a lot of the content of that world: we cannot assemble a living cell from components or recreate the running dynamics of a living brain, and we have only partial models of economies and societies. The results of billions of years of interactions are held in the actual arrangement of the living world (\paperlines{undescribed}). Overwriting that arrangement with a future derived from a tiny bottleneck in evolutionary history could plausibly be a dramatic fixation at the level of the whole, even if the replacement flourished on its own terms (\paperlines{bottleneck}). The paragraph that follows says that holding humanity in stasis would also be fixated (\paperlines{gradual}).
+
+We don't think there is an absolute, universal anchor. But there is an interesting sense in which we can look at nested inclusivity as a step beyond pure relativism. This is why it would likely be misaligned, in our proposal, for AI to wipe out humanity.
+
+In terms of the question `good for whom?', one nice example is assortative mating. Preferring similar mates is a barrier that causes a species to diversify from others. Interestingly, it creates a type of local collapse. You could think of this as exploitation, but it's probably more like exploration moved inward.  It's not all bad, probably essential to the living process.  That myopia can find new things.  However, if it is the only myopic process going on on earth, we'd say this approach is a bit risky.  It's probably good to have diverse context outside that system (same level or greater).  This doesn't just create parallel paths for selection to pick from, but also creates latent potential for combinatorial emergence (sex, introgression, horizontal gene transfer, endosym).
+
+\begin{reviewer}
+Multilevel selection theory provides a natural framework in such areas. MLS research has shown that a process can be adaptive at one level of complexity and destructive than another. Suppressing destructive competition within groups facilitates cooperation, but cooperation within groups can also intensify destructive competition between groups. Elinor Ostrom won a Nobel Prize for showing how core design principles can help manage these kinds of conflicts - and do so in ways that are very much in touch with the author's arguments (e.g., Wilson, Ostrom and Cox, 2013).
+\end{reviewer}
+
+% NOTE (30 Nov): When writing the R1 reply on MLS, Ostrom, and testability,
+% cite \paperlines{mls} (MLS cross-scale tensions plus deliberate human foresight
+% as a proximal mechanism, with Campbell 1974 / meta-learning bridge),
+% \paperlines{ostrom} (Ostrom's core design principles in Institutions), and
+% \paperlines{polycentric} (polycentric governance in Section 2).
+
+% --- From Comment E.1 (item 4) ---
+In support of 3, we add text about the relationship of our framework to multilevel selection (MLS) and Ostrom's design principles (Wilson, Ostrom \& Cox, 2013). See changes on \paperlines{mls, ostrom..ostromthey, polycentric}.
+
+% --- From overall R1 response ---
+In the revision, we've taken on board the reviewer's advice about adjusting the text more in line with Multilevel Selection Theory. This theme was discussed by the authors during writing but we found the topic so deep and complex that it was ultimately excluded from the submitted draft. The reviewer's comments have made us reconsider this decision, and we now include and integrate MLS into the broader theoretical landscape in the introduction to Section 1 (\paperlines{mls}) and in the Institutions subsection (\paperlinesrange{ostrom}{ostromthey}).
+
+% --- From Comment E.1 (unattached draft notes below E.1) ---
+MLS and Ostrom's principles. How contingencies from a broader context shape the systems nested within them. Establish and maintain barriers, suppress lower-level defection/reward-hacking, and negotiate cross-level conflicts. We note that the framework generalizes beyond classic Darwinian group selection to include deliberate design (e.g., humans create things purposively without relying only on selection).
+
+% --- From overall R1 response ---
+The Ostrom-style barriers are good examples. She's mainly looking at social systems. Ostrom's design principles are excellent examples of barriers against fixation.
+
+However, we are neutral on the question of whether this is the right framework to think about psychology and society. Some authors take the stance that because ideas and cultures and institutions spread and succeed or fail, we can use survival and selection logic to understand them.
+
+For example, people deliberately invent strategies that contextualize their own impulsive tendencies. Societies contextualize the local drives of individuals. These don't have to be selected for in a survival sense.
+
+Some versions of MLS do apparently also account for heterarchy (where entities are nested in multiple kinds of systems so there aren't levels).
+
+At the level of abstraction of the paper, barriers are the proposed mechanism. But we can go one level farther and say that there is some kind of `external pressure'. We think the various multi-level selection models are mostly special cases of this template.
+
+\begin{reviewer}
+Moving in this direction would not take that much space and it would have other positive effects on the manuscript. The key points in the paper are often presented only by analogy. The paper succeeds anyway because the examples are very well chosen, but it will limit the long-term impact of the article if it is left at that level. For one thing, it's hard to see what predictions could fail from the authors' argument \ldots\ and researchers sensing that will likely not test the ideas this piece contains. That would be unfortunate. A multi-level selection approach would make ready sense of almost all of the author's best empirical examples and do so in a way that is more testable and less metaphorical and analogical.
+\end{reviewer}
+
+% --- From overall R1 response ---
+The Reviewer notes that it is hard to see what predictions could fail from our argument, and that researchers sensing this are unlikely to test the ideas. We agree that the original did not say what would need to be found out. The pattern in our examples is conditional, and in at least one of them it was tested: in the experiment described under \textit{Group problem solving}, groups that alternated between working independently and sharing answers outperformed both groups that shared continuously and groups that never shared. That result could have gone otherwise. What the paper does not supply is the conditions under which a barrier has this effect, and the revised text now states those conditions as open questions (\paperlines{researchproblems}):
+
+\begin{revised}
+The framework suggests a set of research problems around alignment that investigate under what conditions barriers create and sustain meaningful parallel experimentation, what timescales are required for differentiation, when interaction of differentiated parts creates new sustainable structure, whether the higher-order structure is less myopic in time and space, and how these effects generalize across systems or are system-dependent.
+\end{revised}
+
+The fourth question is the one the Reviewer raises through MLS, where a process can be adaptive at one level of complexity and destructive at another. Suppressing competition within a group is a barrier that serves the group; what it does between groups is a separate empirical matter. The sentence follows directly from the reference to polycentric governance (\paperlines{polycentric}), and the MLS and Ostrom material the Reviewer recommended (\paperlines{mls, ostrom..ostromthey}) is where questions of this form have already been posed and tested, for evolving populations and for groups managing shared resources.
+
+% --- From Comment E.1 (item 7) ---
+On testability and falsifiability, which both reviewers raised, two of the changes above already bear on what can be checked. Because fixation is now defined structurally (5), whether a condition that a field counts as unhealthy shows fixation can be assessed without first deciding what is healthy. And the link to MLS and Ostrom's design principles (4) connects our examples to literatures where questions of this form have been posed and tested. We add a third change: the paper now states what the perspective leaves open, as a set of research problems: under what conditions barriers create and sustain meaningful parallel experimentation, when the interaction of differentiated parts creates new sustainable structure, and how these effects generalize across systems. See the change on \paperlines{researchproblems}, and our replies to Reviewer 1 and to Comment~\ref{pt:r2status}.
+
+\begin{reviewer}
+A brief comment in another area: reward hacking. From a contingency standpoint, a system that games its reward is just doing what its contingencies selct for, like a child learning to lie. Hortatory rules backed up by aversive contingencies tend to teach concealment, not honesty. Authoritarian parents learn that the hard way, and I fear AI researchers are learning it anew. I appreciate that the authors are going beyond that with their comments on precommitment, cognitive control, internal regulation and the like but more of a focus on purpose, values, and the contingencies that establish and maintain these processes could carry the broader argument additional steps forward.
+\end{reviewer}
+
+% NOTE (30 Nov): For R1's reward-hacking / contingencies comment (aversive rules
+% selecting for concealment), endorse the analogy in the letter and point to
+% \paperlines{mls}, \paperlinesrange{ostrom}{ostromthey}, \paperlines{polycentric},
+% and \paperlines{localvalues} for how broader contingencies and local values
+% establish and maintain contextualizing barriers.
+
+% --- From overall R1 response ---
+In terms of reward hacking and contingencies, the paper attempts to bridge or generalize between evolutionary time scales and learning time scales. Precommitment, cognitive control, and so on are examples of barriers that cause some more myopic process to be contextualized within some larger process. In general, what are the contingencies or mechanisms that could establish beneficial barriers like precommitment. The general answer looks something like multilevel selection -- because it's like the pressure from the outer (or contextualized, or larger) system, which is limiting the myopia of the smaller system. This is the mechanism (or contingency) that brings about barriers. The reasons we don't say it's exactly multilevel selection: 1) there are mechanisms other than selection, like a human creating a painting, 2) there's no final selection criterion
+
+\begin{reviewernote}
+I think this is a strong article, and I hope the comments above strengthen it further.
+\end{reviewernote}
+
+% --- From overall R1 response ---
+We are deeply thankful to Reviewer 1 for their inputs---their contributions have significantly improved our paper. The inclusion of the MLS work has helped to bolster our central message while also clarifying how varied selection criteria operate across multiple levels of life to create the complex life-like balances that pervade the natural world.
+
+% ===========================================================================
+% Unused earlier draft notes (preserved verbatim for reference; not compiled)
+% ===========================================================================
+% [From below E.1:]
+% We argue that well-functioning barriers don't hold things in a neutral middle ground: they build nested spaces where new, subtler structures emerge.
+%
+% For Gödel's incompleteness. The idea of humans paradoxically valuing the transcendence of their own values is observable in developmental psychology (Kegan's subject-object shift), moral history (recognizing blind spots in past moral codes and expecting future generations to see ours), constitutional amendment clauses. The Escher-like structure feels self-referential, like climbing out of the painting we are drawing.
+%
+% \begin{itemize}
+%   \item Descriptive / mechanistic. There are commonalities across systems in terms of the properties that are widely associated with health.
+%   \item Definitional. Avoiding fixation is what health and alignment mean. For example, we said things like, ``we've defined aligned systems by...".
+%   \item Normative: Ongoing contextualization (with increasing subtlety and sensitivity) is inherently ``good", and we ``should" align to it.
+% \end{itemize}
+%
+% Without anchoring health to an independent functional outcome, fixation appeared to be a ``just a topographical" concept rather than a ``functional" one.
+%
+% [From earlier R1 draft:]
+% In response to the Reviewer's central concern -- that our framework could use a clearer external anchor to evaluate what is healthy -- we have made the following improvements.
+%
+% * General direction of increasing nuance.
+%
+% Some of the points we fully agree with and have incorporated into the paper. Other points have given us inspiration to make our distinct arguments points more clearly. We divide our reply into these two categories below.
+%
+% Committing to a particular anchor would be fixating.
+%
+% The `good' direction is increasing sensitivity/subtlety/long-sightedness. Not the same as complexity or flexibility. By construction it doesn't have a single formalization. The idea is that whatever
+%
+% ``Clearly defined boundaries. All examples of major evolutionary transitions involve groups with clear boundaries, such as the cell wall for cells and nests for eusocial insects." -- from the Wilson, Ostrom and Cox (2013) paper
+%
+% First, we agree that flexibility is often instrumentally useful toward particular ends like certain notions of well-being.
+%
+% What we're proposing is that these life-like properties are actually what we mean, aross different kind of systems, when we talk about health. So, we're not trying to use health to define flexibility, but we are trying to use flexibility to operationalize what we mean by `health'. For example, . We actually mean that they retain this potential. So then it comes to the question of, `what about unhealthy forms of complexity'? We suggest that, for any given system, what defines its health is that it maintains the kind of rich, flexible potential that we have described. Of course, smallpox's health might be a human's fixation, and vice versa.
+%
+% What we're proposing isn't that any particular notion of flexibility would be an end to itself. In fact, any particular kind of flexibility would be unhealthy under our definitions, if fully committed to.
+%
+% We're also proposing that alignment not be ultimately anchored in any particular notion of harm versus virtue.
+%
+% Because the Reviewer's constructive points are interrelated, we decided to try to address them holistically.
+%
+% For any definition of diversity, if you maximize that, it's also fixation.
+%
+% Our paper may seem to be taking a position that flexibility is an end to itself.
+%
+% Our perspective is that the notion of 'well-being' itself is not something that can be fully pinned down.
+%
+% Not a fixed notion (like a definition of well-being) to align to,
+%
+% This is why the open-ended perspective is so important as AI is optimizing the hell out of objectives and bringing about faster and faster changes. In the past, we could rely on approximate intuitive notions of well-being. But now we realize that pinning down *any* definition of well-being would lead to fixated outcomes.
+%
+% There's one value system where harm is in fact exactly fixation. This is quite a powerful and underappreciated one, which can unify some of the kinds of values that people tend to deeply believe in.
+%
+% But it's still just a conceptual lens.
+%
+% It's more lifelike when it's more contextualized; more inclusive. In evolution, the fact that selection pressures operate at a larger scale may partly explain this (eg selection for a whole group)
+%
+% This can explain how things get more longsighted (in time and space). More longsighted in a general topological sense means less fixated.
+%
+% We suggest that multilevel selection is a special case of
+%
+% Living systems have many individual parts that have, over long periods of time, faced situations from many, many different angles. This creates a rich repertoire. This kind of repertoire tends to generalize better to future and long-term and out of distribution situations.
+%
+% MLS is related to the point about contextualization. Every local perspective is contextualized. MLS conveys longer-sighted optimization.
+%
+% Short-sighted optimization leads to long-term trouble \citep{dawkins1976selfish, traulsen2006evolution, wilson1980natural, wagner1996perspective}. For example, pathogens perform better in the short-term if they voraciously consume the host. But if they kill their hosts too quickly, the infection won't spread in the population, and the pathogens will eventually perish. Bacteria have evolved mechanisms to recognize and suppress defectors among themselves \citep{west2006social}. These mechanisms are boundaries that contextualize the myopic interests of individual pathogens, allowing the pathogen community as a whole to prosper in the longer term. Cancer follows a similar pattern. Individual cells in an organism can maximize the short-term success of their own lineage by replicating without respect for the tissue or the organism -- often leading to the demise of the entire organism. The organism has boundaries to prevent cancers from starting, such as the intracellular p53 system that detects DNA damage and can initiate apoptosis; and mechanisms to destroy cells from the outside when they overrun their own internal defense systems \citep{hanahan2000hallmarks, schreiber2011cancer}. These boundaries ensure that the whole organism can reproduce in an organized way, with longer-term benefits.
+
+% ===========================================================================
+% Ratings: Suitable quality: No. Sufficient general interest: Yes.
+% Conclusions justified: No. Clearly written: Yes.
+\reviewersection{Reviewer 2}{R2}
+
+\begin{reviewer}
+The paper advocates for the position that life does not optimise for any simple objective, and that doing so is antithetical to the creative processes of living systems. From this, the suggestion is that AI, if we want it to make a positive contribution to creative fourishing, also should not be directed at goal-achievement/objective maximisation either. In brief, any one criterion of alignment is misaligned.
+
+I feel torn in writing this review.
+
+On the positive, I completely agree with the message of the paper. Its correct, important, not widely understood and its vital that more people undertand it. 
+\end{reviewer}
+
+Thank you! We think so too.
+
+\begin{reviewer}
+On the negative, I struggle to see it as a PNAS paper - its an opionion, supported loosely by some anecdotal narrative. There is `finding' or `discovery', there are no methods used, and there is no mechanism proposed to do it. Its recommendation is `attitudinal' - a direction of travel. I think its important, but I can imagine it being a piece in Noema rather than a PNAS paper. Perhaps, PNAS could take the position that, although it doesnt usually publish pieces that dont have methods or describe mechanisms, finding or discoveries, perhaps it should. Indeed, part of the problem this paper talks about is a kind of fixation on `whats it good for?'/`what can I do with that?'/`what have you proved?' that makes it more difficult to\ldots\ stop and smell the roses, ask `why are we doing this?'/`whats really important here?'. So, not publishing it is, in a sense, consistent with the problem that the paper identifies.
+\end{reviewer}
+
+Thanks for the candid feedback. The manuscript is submitted as a PNAS \textit{Perspective}, a format with a great tradition of synthetic and broadly conceptual pieces \citep[e.g.,][]{beaty2024centering, davisstober2025how, graziano2026understanding}. That said, in the revision we have tried to sharpen the message:
+\begin{itemize}
+  \item We now state explicitly that our claims are descriptive rather than normative, and we remove wording that read as prescriptive (many small changes). Correspondingly, we also replace evaluative or threshold wording (e.g., \paperlines{exclusivity, status, musselsunchecked, summarymapping..summarynuance, aiexclusivity}).
+  \item We remove language that implied we were creating our own definition of health, which was contributing to potential ill-posedness. Instead, we focus on the premise that certain conditions -- such as depression, Parkinson's disease, group stagnation, or even death -- are already widely recognized as unhealthy for the system that they pertain to. The contribution of Section 1 becomes more streamlined: to simply recognize an abstract commonality in these pre-existing definitions of health across different kinds of systems. Changes on \paperlines{status, summarymapping..summarynuance, whosehealth..valuequestion}. We also tighten the definition of fixation (many small changes).
+  \item We explicitly call out the concrete research problems posed by our framework (\paperlines{researchproblems}).
+\end{itemize}
+
+
+\begin{reviewer}
+There is a bit of a danger that the message of the paper reduces to `all things in moderation (except moderation)' which, although wise, is hardly new - It basically advocates for Goodhart's law - and the paper doesn't offer concrete ways to operationalise that (to alleviate the greed that drives the Western worldview/market-based infrastructure). Again, I'm totally on-board - but unfortunately, the problem isn't just one of how to align AI, we have to deconstruct to entire Western narrative. We live lives that are goal-directed, aligned with fixed objectives, and generally don't really that's a mistake until we get to middle-age - and its a societal problem not just a personal problem (or an AI lignment problem).
+\end{reviewer}
+
+We appreciate this pushback, and we have revised the manuscript to clarify the relationship of our argument to ``all things in moderation'' and to Goodhart's law.
+
+Moderation -- in the sense of finding a midpoint or an average -- is a failure mode in our framework. Living systems are made up of distinct parts perpetually expressing creative disagreement. Each part, to some degree, resists moderation, and it's this perpetual imbalance that keeps the system inventive. Fixation, which we propose is the opposite of health, happens when a mode of interaction fails to be conditional on broader context. Throughout the paper, we've added text to clarify this important point (e.g., \paperlines{exclusivity, relative, painsadness, noisefixation, summarymapping, notcontextualized, aiexclusivity, summaryaverage, semipermeable}).
+
+Goodhart's law says, `any observed statistical regularity will tend to collapse once pressure is placed upon it for control purposes'. The flavor of this law is deeply embedded in our framework, and there may be a way of defining control pressure such that it maps to all the examples of fixation we explore. But we find that some situations don't fit as naturally in Goodhart's schema. For example, brain dynamics collapsing into synchrony, or groups homogenizing through communication, might not be best viewed as results of pressure being placed for control purposes. We find it more natural to view fixation as loss of subtlety that may or may not arise from control. We have added text to make this explicit on \paperlines{summarygoodhart, rewardgoodhart}. We think the central theme of the paper -- about how barriers in living systems contextualize parts to make modes of interaction conditional, leading to parallel threads and ongoing inventiveness -- works either way.
+
+Finally, we agree the main emphasis of the manuscript is not on providing a recipe for fixing markets or society. We have revised the opening sentence so it no longer promises a how-to (\paperlines{opening, status}). However, we have also taken this opportunity to add a few brief comments about how the framework suggests both research problems and kinds of interventions (\paperlines{researchproblems, interventions}).
+
+
+% Note: the first sentence below has gaps as received ("healthy to be ,"
+% and "should do ."). The reviewer's placeholders, probably in angle
+% brackets, seem to have been stripped out by the submission system.
+\begin{reviewer}
+There is a bit of a danger that the paper becomes: we define healthy to be , so we should do . Where in this case is not a monoculture that has lost diversity, for example. The examples show that single-minded objectives lose creative diversity\ldots\ but they do meet their objectives. Can we make it not a matter of opinion that this is a failure? I mean, as is, one could be criticised for saying `I don't like lack of diversity, so we shouldn't do things that kill diversity'. I agree. But can it be converted into any sense that killing diversity is an objective failure, so you make an argument for the contrary instead of just stating a purpose? Im not sure it can, to be honest. It is just a preference. There isnt any objective argument to support the idea that a monoculture crop that `successfully' maximises yield is in some sense a failure. It is a success on its own terms. And that is the problem. Goodhart's law.
+\end{reviewer}
+
+The monoculture crop is an excellent example. While the crop flourishes on its own terms, broader systems in which the crop is embedded may be unhealthy. Broader could mean in time, like the sustainability or future of the crop, or in space, like the death of other species or the quality of drinking water. At the same time, there is no `view from nowhere' to say that the broader systems are preferred in an absolute sense.
+
+[Also, need to be clear that `everything is a monoculture', even my water bottle. Nothing but flaws.]
+
+We have tried to address this point in the revision in three ways. [todo(zeb): may have to adjust this after we settle the `health is a process' framing]
+
+First, we have tightened our definition of fixation to be more clear about the relationship between fixating at one level and flourishing at another level (\paperlines{relative, status, generativeharm, valuequestion, localvalues}). These changes add to our emphasis that fixation is relative. We also add text in the `Ecosystems' subsection using the monoculture example and observing that it can succeed on its own narrow terms while broader systems are fixated (\paperlines{monoculture}).
+
+Second, we have removed or adjusted text that could be read as making normative claims (e.g., \paperlines{opening, ifaimintro, ostromwf..ostromthey, ifaimopener, lesson, schemes, flourishing, whosehealth, status}). Our aim isn't to prescribe one set of values. We have also added text to examine in more depth how fixation relates to human values, including the question of whether humans tend to value the flourishing of broader systems (\paperlines{valuequestion..humanvalues}). Following the Reviewer's later comment, we speculate about a G\"odel-like property where humans may value the capacity for their own values to change, perhaps even including that one (\paperlines{godel}). This sets up an interesting possibility that aligning AI to human values involves a non-formalizable process of ever-expanding contextualization.
+
+Third, we have removed or adjusted language that could have been read as setting up our own de novo definition of health and flourishing. Instead, we emphasize that we are attempting to abstract commonalities from existing conceptualizations (\paperlines{status, summarymapping, valuequestion, ifaimintro, successful, whosehealth}).
+
+
+\begin{reviewer}
+I agree with most of the observations made about example systems.
+
+There arent a lot of statements here that are falsifiable.
+\end{reviewer}
+
+As mentioned above, in response to both Reviewers' comments, we have cleaned up language that could have been read as approaching circularity. If a new kind of system were to be discovered which intuitively appears as healthy and flourishing, yet which is highly fixated under our definition, this discovery would stand against our perspective. We also now state explicitly what the perspective leaves open as a research program (\paperlines{researchproblems}).
+
+\begin{reviewer}
+You might mention the permaculture literature in the ecosystem section (I didnt follow your refs, maybe they are).
+\end{reviewer}
+
+Thank you for this suggestion. We now mention permaculture, citing a review of its literature (\paperlines{permaculture}).
+
+\begin{reviewer}
+Group problem solving in evolution has some recedent in hybrid vigor and shifting balance (for what it's worth).
+\end{reviewer}
+
+We agree shifting balance is a strong parallel; it's an ancestor of the Lazer and Friedman simulations we cite in the `Group problem solving' subsection. Wright's original theory emphasizes how genetic drift allows partially isolated populations to explore different adaptive peaks, much as Lazer and Friedman model stochastic exploration of solutions to the same problem. Our emphasis also includes the distinct adaptations that arise when populations experience different environments. We therefore also call out the example of adaptive introgression, where genetic variants, often incubated in different species, can spread between lineages to produce lasting evolutionary innovations and open new paths for subsequent evolution. This could be viewed as analogous to the sharing and combination of independently developed solutions in group problem solving, discussed in the cited Surowiecki work. New text on \paperlines{shiftingbalance}.
+
+We've left out hybrid vigor because it's most often studied in the context of improved performance in the first generation of hybrid offspring, for example where heterozygosity masks the effects of deleterious recessive alleles (or overdominance, where heterozygotes are fitter than either homozygote). We think it's not quite as good of a fit for the question of discovering new structure through isolation and mixing.
+
+
+% Wright proposed that a species can explore rugged fitness landscapes better when it's divided into partially isolated populations \citep{wright1932roles} (although his theory is disputed \citep{coyne1997critique, wade1998theories}). 
+
+\begin{reviewer}
+On creativity through compositional discoveries you might mention Boden.
+\end{reviewer}
+
+Good point. We now cite Boden (2004) when we talk about creativity through compositional discoveries (\paperlines{boden}).
+
+\begin{reviewer}
+I love that bit about `for an agent built inside a frame the frame is invisible' (curious you didnt mention Godel).
+\end{reviewer}
+
+Thanks! We now refer to G\"odel in our expanded discussion of evolving human values (\paperlines{godel}).
+
+\begin{reviewer}
+At the end of that section Im thinking about `holding a pov' (in a manner sustained against evidence) and `holding contradictions' (allowing opposites to be both true). Interesting territory.
+\end{reviewer}
+
+We speculate that every point of view P itself contains elements which would appear contradictory to each other if they lacked the contextualization provided by P. At the same time, from the vantage of P, P appears contradictory to other points of view such as Q. In that sense, whenever I am holding any point of view, I am simultaneously holding a belief sustained against evidence (since any particular point of view can't accommodate all the evidence it's been exposed to), and also holding the internal `contradictions' within that point of view. There's a really interesting transition moment when I first glimpse that a contradiction could be contextualized, when the elements still feel like they contradict each other but they're starting to be held alongside one another.
+
+We are interpreting the Reviewer's comment as a reflection rather than a request for revision, so we are leaving our speculation in the Response letter.
+
+\begin{reviewer}
+Mention MArgulis for endosymbiosis!
+\end{reviewer}
+
+We did cite her landmark 1967 paper in the original submission; it appeared as (Sagan, 1967). We like the idea of calling more attention to her contributions, so we now also mention Lynn Margulis by her more familiar surname (\paperlines{margulis}).
+
+\begin{reviewer}
+Some of this sounds like straightforward explore vs exploit.
+\end{reviewer}
+
+Agreed: explore versus exploit is an important theme. In our framework, semi-permeable barriers allow the local exploitations of multiple semi-isolated entities to collectively function as diverse exploration. We have added a paragraph to the revised manuscript (\paperlines{exploreexploit}). 
+
+
+%Agreed: explore versus exploit is an important theme. For example, a group exploits when everyone copies the solution of the current best member; it explores when everyone pursues their own solutions. 
+
+%Our framework could be viewed as describing how semi-permeable barriers allow the local exploitations of multiple entities to collectively act as diverse exploration, discovering new solutions and also interacting to create structure. We considered drawing out this relationship in earlier drafts, but we found it consumed a lot of space and decided we could convey our message without it. If the Reviewer has a strong preference, we would be happy to include this material.
+
+
+
+%  (or perhaps harvests resources in a non-sustainable way)
+
+% In a general sense, any agent tries locally to exploit. Even a forager searching new locations is exploiting insomuch as it follows the search strategies it knows about. Even what we conventionally call `exploration' in bandits (i.e., trying a lower-valued option to gain information) depends on barriers 
+
+
+\begin{reviewer}
+A question that is bubbling up now: is moderation algorithmic? or non-algorithmic?
+\end{reviewer}
+
+We will attempt to answer the question, although we might not be fully understanding the idea behind it. A barrier could be an algorithm, like an automated monitor or a proof of correctness. Other barriers aren't most naturally seen as algorithms, like someone's skepticism or a mountain range. Either kind of barrier could contribute to limiting fixation. As we mentioned above, we don't equate moderation per se with healthy functioning of systems.
+
+We have added more emphasis in the revision that any approach applied unconditionally is fixated, while in life there's an ongoing progression of approaches tending to increase sensitivity to more possibilities (\paperlines{relative, noisefixation, summarynuance, summaryaverage, manyapproaches, godel, gradual}).
+
+
+\begin{reviewer}\label{pt:r2status}
+Top of page 7,`healthy living systems have multiple semi-autonomous perspectives loosely and modularly coupled at many scales' - I agree. Is this a phenomenological observation? Or is it an assertion about what you like (ie you dont like monoculture)? Is it a definition of what you mean my healthy, something correlated with healthy, or something that causes healthy? The status of these observations isnt clear. I think its correlated with healthy (not a definition) and I dont think its causal - like, I cant take that as a recipe I can implement and get healthy life as an output. Id like to, its a good research goal, but stating as an aseertion/observation doesnt help me do that.
+\end{reviewer}
+
+% NOTE (26 Nov): see the note under R2.3. The paper's opening sentence no longer
+% promises a how-to; cite as \paperlines{opening}.
+
+This comment was very helpful! It drove us to improve the language so that we avoid drifting between observation, exhortation and definition. 
+
+In the revision we commit to an observational or descriptive stance with respect to health. We explicitly say that definitions of health and flourishing are pre-existing, coming from the literature about each respective system. The central claim of Section 1 is that fixation, as we define it, abstracts a commonality from what is already meant by these various notions of health and flourishing. 
+
+We also remove normative language. Some of the text in the original submission could have been read as prescribing what is good in an absolute sense, which wasn't our intention. We now investigate more explicitly the relationship between human values and health and flourishing. 
+
+The monoculture example mentioned by the Reviewer is now situated relative to a perspective: it might be a success on its own terms while being fixated and fragile from a broader point of view. Some perspectives might value a monoculture (for example, if it generates profit). At the same time, we investigate the possibility that deep human values tend toward appreciation of broadening sensitivity.
+
+The abovementioned changes appear in many places throughout the paper (e.g., \paperlines{opening, status, summarymapping..summarynuance, monoculture, valuequestion..humanvalues}).
+
+The Reviewer's final point is about whether our framework can be seen as a recipe for getting healthy life. We suggest that the answer is a qualified `yes'. The abstract recipe is identifying
+fixation and setting contextualizing barriers to limit it. Within many specific domains, the recipe matches standard advice: skepticism, checks and balances, rich ecosystems, interpretability, precommitment, self-determination. While we don't offer concrete new recipes such as particular laws or behaviors, we hope that the general system-agnostic theme we've identified could be the foundation of new ideas. We have added text to state this position on \paperlines{interventions}. We have also added a description of the research goals surfaced by our framework (\paperlines{researchproblems}).
+
+
+\begin{reviewer}
+I like the bit about `stretching below language'.
+
+The decentering concept also very useful - thanks for that!
+\end{reviewer}
+
+Great to hear this.
+
+\begin{reviewer}
+`the continued dance of contextualizing and particular form' - beautiful. Compeltely agree. How do we do that, what is the mechanism?
+
+I hope some of that is useful.
+\end{reviewer}
+
+As we mentioned in the response to \ref{pt:r2status}, the mechanism in a general sense is semi-permeable barriers that contextualize parts. (Of course, this way of thinking about the mechanism is itself a particular concept that could be used for a while and then outgrown like anything else.) We've added text about this on \paperlines{interventions, manyapproaches, researchproblems}.
+
+Useful indeed. Thank you!
+
+
+\bibliographystyle{abbrvnat}
+\bibliography{../../assets/proxyfailure}
+
+\end{document}
