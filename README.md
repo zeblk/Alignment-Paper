@@ -37,4 +37,9 @@ Changes since the first submission are marked by hand in the paper's source, so 
 
 The response letter cites a keyed passage's line numbers with `\paperlines{key}`. The numbers are read from the paper's `.aux` file, so build the paper before the response.
 
-For a clean copy, change `\markchangestrue` to `\markchangesfalse` near the top of the paper. Removed text then disappears, which shifts line numbers, so rebuild the response afterwards.
+The paper's local `.latexmkrc` builds both versions from `PNAS second submission.tex` in one run. Saving the source in VS Code with LaTeX Workshop's default `latexmk` recipe triggers the same build.
+
+- `PNAS second submission.pdf` shows revisions and line numbers. Its `.aux` supplies both response letters.
+- `PNAS second submission (clean).pdf` omits deletions and line numbers and prints additions in black.
+
+Open either PDF in LaTeX Workshop's built-in viewer and Cmd-click a word on macOS (Ctrl-click elsewhere) to jump back to the shared source. Both PDFs need their matching `.synctex.gz` files, which the build generates locally. Forward sync from the editor defaults to the marked PDF.
